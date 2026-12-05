@@ -1066,6 +1066,29 @@ def process_single_video(url: str, args) -> bool:
         entry_data["collection"] = filepath.parent.name
 
     add_to_index(index_data, entry_data)
+    send_to_brain(filepath)
+    return True
+
+
+# ai-memory turns each report into one shared brain lesson (#9335), so what we learn
+# from a video reaches every agent. Overridable for a checkout somewhere else.
+AI_MEMORY_DIR = Path(os.getenv("AI_MEMORY_DIR", str(Path.home() / "projects" / "ai-memory")))
+
+
+def send_to_brain(report: Path) -> bool:
+    """Hand a saved report to ai-memory's video_lessons; a failure warns and never undoes the save."""
+    cmd = ["doppler", "run", "--", "uv", "run", "python", "-m", "scripts.video_lessons",
+           str(Path(report).resolve())]
+    try:
+        result = subprocess.run(cmd, cwd=AI_MEMORY_DIR, capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.TimeoutExpired) as e:  # governance: allow-silent SF002: the report is already saved and indexed; a missing lesson is logged, and running video_lessons with no path writes every report still missing one
+        logger.warning(f"[brain] lesson not written for {report}: {e}")
+        return False
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip().splitlines()[-1:] or [""]
+        logger.warning(f"[brain] lesson not written for {report} (exit {result.returncode}): {detail[0]}")
+        return False
+    logger.info(f"[brain] lesson written for {report}")
     return True
 
 
