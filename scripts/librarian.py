@@ -1077,8 +1077,10 @@ AI_MEMORY_DIR = Path(os.getenv("AI_MEMORY_DIR", str(Path.home() / "projects" / "
 
 def send_to_brain(report: Path) -> bool:
     """Hand a saved report to ai-memory's video_lessons; a failure warns and never undoes the save."""
+    # Absolute paths: the subprocess runs from ai-memory, and video_lessons refuses a report
+    # outside its library root, which defaults to this repo's library/, not LIBRARY_DIR.
     cmd = ["doppler", "run", "--", "uv", "run", "python", "-m", "scripts.video_lessons",
-           str(Path(report).resolve())]
+           "--library", str(LIBRARY_DIR.resolve()), str(Path(report).resolve())]
     try:
         result = subprocess.run(cmd, cwd=AI_MEMORY_DIR, capture_output=True, text=True, timeout=300)
     except (OSError, subprocess.TimeoutExpired) as e:  # governance: allow-silent SF002: the report is already saved and indexed; a missing lesson is logged, and running video_lessons with no path writes every report still missing one
