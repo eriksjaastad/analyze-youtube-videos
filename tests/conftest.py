@@ -12,8 +12,6 @@ def _isolate_local_files(tmp_path, monkeypatch):
     """Fetch mode writes data/fetch_cache; keep every test out of the real one and the real rules."""
     monkeypatch.setattr(librarian, "FETCH_CACHE_DIR", tmp_path / "fetch_cache")
     monkeypatch.setattr(librarian, "REPLACEMENTS_PATH", tmp_path / "replacements.yaml")
-    # No test may write a lesson into the real brain; test_send_to_brain checks the call itself.
-    monkeypatch.setattr(librarian, "send_to_brain", lambda report: True)
 
 
 @pytest.fixture
