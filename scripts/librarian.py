@@ -45,12 +45,18 @@ url
     Disable Whisper fallback for videos without transcripts.
 --subdir
     File the report under library/<subdir>/ instead of the library root.
+--topic
+    Save mode: list a root report in library/TOPICS.md under the heading
+    that starts with this text (case-insensitive). Without it the report
+    goes under '## Unsorted'. An unknown topic fails before anything is
+    written. Reports filed with --subdir are not listed.
 
 Examples
 --------
     uv run scripts/librarian.py "https://www.youtube.com/watch?v=..."
     uv run scripts/librarian.py "https://www.youtube.com/watch?v=..." --analysis-file /tmp/analysis.md
     uv run scripts/librarian.py "https://www.youtube.com/watch?v=..." --analysis-file /tmp/analysis.md --subdir agentic-work
+    uv run scripts/librarian.py "https://www.youtube.com/watch?v=..." --analysis-file /tmp/analysis.md --topic "Agentic coding"
     uv run scripts/librarian.py "https://www.youtube.com/watch?v=..." --analysis-file /tmp/analysis.md --data-file data/fetch_cache/youtube-abc123.json
 
 Dependencies
@@ -797,6 +803,81 @@ def add_to_index(index_data: Dict[str, Any], entry_data: Dict[str, Any]) -> None
     logger.info(f"Updated index at {index_yaml_path}")
 
 
+UNSORTED_HEADING = "## Unsorted"
+
+
+class TopicError(ValueError):
+    """--topic names no heading in library/TOPICS.md."""
+
+
+def _topic_heading_index(lines: List[str], topic: Optional[str]) -> Optional[int]:
+    """Line index of the '## ' heading that starts with topic (case-insensitive); None when absent."""
+    if not topic:
+        return None
+    wanted = topic.strip().lower()
+    for i, line in enumerate(lines):
+        if line.startswith("## ") and line[3:].lower().startswith(wanted):
+            return i
+    return None
+
+
+def check_topic(topic: Optional[str]) -> None:
+    """Raise TopicError naming the headings when --topic matches none in TOPICS.md.
+
+    Runs before the report is written, so a typo leaves nothing half-filed.
+    No TOPICS.md means no index to file into, so any topic passes.
+    """
+    topics_path = LIBRARY_DIR / "TOPICS.md"
+    if not topic or not topics_path.exists():
+        return
+    lines = topics_path.read_text(encoding="utf-8").splitlines()
+    if _topic_heading_index(lines, topic) is None:
+        headings = [line[3:] for line in lines if line.startswith("## ")]
+        raise TopicError(f"--topic {topic!r} matches no heading in {topics_path}: {headings}")
+
+
+def add_to_topics(filepath: Path, title: str, date: str, topic: Optional[str]) -> None:
+    """List a root report in library/TOPICS.md under its topic heading, newest first.
+
+    Without a topic the line goes under '## Unsorted', made at the end when missing.
+    The heading's '(N)' count is recomputed. A report already listed is left alone;
+    a library without TOPICS.md is skipped.
+    """
+    topics_path = LIBRARY_DIR / "TOPICS.md"
+    if not topics_path.exists():
+        logger.info(f"No {topics_path}; topic index not updated")
+        return
+    lines = topics_path.read_text(encoding="utf-8").splitlines()
+    link = f"]({filepath.name})"
+    if any(link in line for line in lines):
+        logger.info(f"{filepath.name} already listed in {topics_path}")
+        return
+    head = _topic_heading_index(lines, topic) if topic else _topic_heading_index(lines, UNSORTED_HEADING[3:])
+    if head is None:
+        if topic:
+            raise TopicError(f"--topic {topic!r} matches no heading in {topics_path}")
+        lines += ["", f"{UNSORTED_HEADING} (0)", ""]
+        head = len(lines) - 2
+    bullet = f"- {date} · [{title}]({filepath.name})"
+    end = head + 1
+    while end < len(lines) and not lines[end].startswith("## "):
+        end += 1
+    bullets = [i for i in range(head + 1, end) if lines[i].startswith("- ")]
+    # Dated bullets sort newest first; the new line goes before the first older one.
+    later = [i for i in bullets if lines[i][2:12] < date]
+    insert_at = later[0] if later else (bullets[-1] + 1 if bullets else head + 2)
+    if not bullets and (head + 1 >= len(lines) or lines[head + 1].strip()):
+        lines.insert(head + 1, "")
+    lines.insert(insert_at, bullet)
+    after = insert_at + 1
+    if after < len(lines) and lines[after].strip() and not lines[after].startswith("- "):
+        lines.insert(after, "")
+    count = len(bullets) + 1
+    lines[head] = re.sub(r"\s*\(\d+\)$", "", lines[head]) + f" ({count})"
+    atomic_write(topics_path, "\n".join(lines) + "\n")
+    logger.info(f"Listed in {topics_path} under {lines[head]}")
+
+
 # Anchor to the script's own location so the check works regardless of CWD
 # (the librarian may be invoked from a wrapper, cron job, or test runner).
 FLAGGED_CHANNELS_PATH = Path(__file__).resolve().parent.parent / "config" / "flagged_channels.yaml"
@@ -1050,6 +1131,8 @@ def process_single_video(url: str, args) -> bool:
 
     # Loaded before the report is written, so a broken index leaves no orphaned report.
     index_data = load_index()
+    topic = getattr(args, "topic", None)
+    check_topic(topic)
     filepath = save_to_library(data, analysis, subdir=getattr(args, "subdir", None))
 
     # Prepare index entry data
@@ -1066,6 +1149,9 @@ def process_single_video(url: str, args) -> bool:
         entry_data["collection"] = filepath.parent.name
 
     add_to_index(index_data, entry_data)
+    # A collection report is found through its folder; only root reports need a topic line.
+    if filepath.parent == LIBRARY_DIR:
+        add_to_topics(filepath, data['title'], entry_data["date"], topic)
     return True
 
 
@@ -1081,6 +1167,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--data-file", help="Path to JSON previously printed by fetch mode to use as video data (requires --analysis-file)")
     parser.add_argument("--no-whisper", action="store_true", help="Disable Whisper fallback for videos without transcripts")
     parser.add_argument("--subdir", help="File the report under library/<subdir>/ instead of the library root (topic collection)")
+    parser.add_argument("--topic", help="Save mode: list a root report under the library/TOPICS.md heading starting with this text (default: Unsorted)")
     return parser
 
 
@@ -1101,6 +1188,9 @@ def main() -> None:
         logger.error(f"Rate limited on {url}: {e}")
         sys.exit(1)
     except FlaggedChannelsConfigError as e:
+        logger.error(f"CRITICAL ERROR: {e}")
+        sys.exit(1)
+    except TopicError as e:
         logger.error(f"CRITICAL ERROR: {e}")
         sys.exit(1)
 
