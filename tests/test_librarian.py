@@ -797,3 +797,104 @@ def test_malformed_replacements_fail_the_run(tmp_path):
 
     with pytest.raises(yaml.YAMLError):
         librarian.apply_replacements("text")
+
+
+# --- TOPICS.md: root reports are listed under a topic heading (#9422) ---
+
+TOPICS_STUB = """# Library by topic
+
+## Agentic coding (2)
+
+- 2026-11-26 · [Newer](a.md)
+- 2026-10-01 · [Older](b.md)
+
+## Health (0)
+
+## Not removed
+
+Prose.
+"""
+
+
+def _topics(library_root):
+    path = library_root / "TOPICS.md"
+    path.write_text(TOPICS_STUB, encoding="utf-8")
+    return path
+
+
+def test_add_to_topics_inserts_by_date_and_recounts(library_root):
+    path = _topics(library_root)
+    librarian.add_to_topics(library_root / "c.md", "Middle", "2026-11-01", "agentic")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[2] == "## Agentic coding (3)"
+    assert lines[4:7] == [
+        "- 2026-11-26 · [Newer](a.md)",
+        "- 2026-11-01 · [Middle](c.md)",
+        "- 2026-10-01 · [Older](b.md)",
+    ]
+
+
+def test_add_to_topics_fills_an_empty_section(library_root):
+    path = _topics(library_root)
+    librarian.add_to_topics(library_root / "d.md", "Fit", "2026-12-01", "Health")
+    text = path.read_text(encoding="utf-8")
+    assert "## Health (1)\n\n- 2026-12-01 · [Fit](d.md)\n\n## Not removed" in text
+
+
+def test_add_to_topics_without_topic_makes_unsorted_once(library_root):
+    path = _topics(library_root)
+    librarian.add_to_topics(library_root / "e.md", "One", "2026-12-01", None)
+    librarian.add_to_topics(library_root / "f.md", "Two", "2026-12-02", None)
+    text = path.read_text(encoding="utf-8")
+    assert text.count("## Unsorted") == 1
+    assert text.endswith("## Unsorted (2)\n\n- 2026-12-02 · [Two](f.md)\n- 2026-12-01 · [One](e.md)\n")
+
+
+def test_add_to_topics_skips_a_report_already_listed(library_root):
+    path = _topics(library_root)
+    librarian.add_to_topics(library_root / "a.md", "Newer", "2026-11-26", "agentic")
+    assert path.read_text(encoding="utf-8") == TOPICS_STUB
+
+
+def test_add_to_topics_without_index_file_is_a_no_op(library_root):
+    librarian.add_to_topics(library_root / "a.md", "T", "2026-11-26", "agentic")
+    assert not (library_root / "TOPICS.md").exists()
+
+
+def test_check_topic_rejects_unknown_heading_naming_the_choices(library_root):
+    _topics(library_root)
+    with pytest.raises(librarian.TopicError, match="Agentic coding"):
+        librarian.check_topic("climate")
+    librarian.check_topic("health")  # case-insensitive prefix passes
+
+
+@patch("scripts.librarian.get_video_data")
+def test_save_mode_unknown_topic_writes_nothing(mock_get, library_root, tmp_path, monkeypatch):
+    _topics(library_root)
+    monkeypatch.setattr(librarian, "FETCH_CACHE_DIR", tmp_path / "fetch_cache")
+    mock_get.return_value = dict(VIDEO_STUB, tags=[], chapters=[], transcript="")
+    analysis = tmp_path / "analysis.md"
+    analysis.write_text("body", encoding="utf-8")
+    args = MagicMock(analysis_file=str(analysis), no_whisper=True, subdir=None,
+                     dry_run=False, data_file=None, topic="climate")
+    with pytest.raises(librarian.TopicError):
+        librarian.process_single_video("https://youtu.be/abc123", args)
+    assert sorted(p.name for p in library_root.iterdir()) == ["TOPICS.md"]
+
+
+@patch("scripts.librarian.get_video_data")
+def test_save_mode_lists_root_report_but_not_subdir_report(mock_get, library_root, tmp_path, monkeypatch):
+    path = _topics(library_root)
+    monkeypatch.setattr(librarian, "FETCH_CACHE_DIR", tmp_path / "fetch_cache")
+    mock_get.return_value = dict(VIDEO_STUB, tags=[], chapters=[], transcript="")
+    analysis = tmp_path / "analysis.md"
+    analysis.write_text("body", encoding="utf-8")
+    args = MagicMock(analysis_file=str(analysis), no_whisper=True, subdir="jev",
+                     dry_run=False, data_file=None, topic=None)
+    assert librarian.process_single_video("https://youtu.be/abc123", args) is True
+    assert path.read_text(encoding="utf-8") == TOPICS_STUB
+    args.subdir, args.topic = None, "health"
+    mock_get.return_value = dict(VIDEO_STUB, url="https://youtu.be/xyz789", video_id="xyz789",
+                                 tags=[], chapters=[], transcript="")
+    assert librarian.process_single_video("https://youtu.be/xyz789", args) is True
+    assert "## Health (1)\n\n- 2026-06-23 · [Test Video](" in path.read_text(encoding="utf-8")
