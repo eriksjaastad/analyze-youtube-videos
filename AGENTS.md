@@ -19,8 +19,8 @@ If `PROGRESS.md` exists in the project root, read it FIRST before doing anything
 
 ## What This Is
 
-Erik drops a YouTube or TikTok URL; you fetch the transcript, **fact-check it against primary
-sources**, and file a graded report in `library/`. The product is not a summary — it is a
+Erik drops a YouTube, TikTok or Instagram URL; you fetch the transcript, **fact-check it against
+primary sources**, and file a graded report in `library/`. The product is not a summary — it is a
 **credibility judgment**, on the claims and on the person making them. Running analyst patterns
 accumulate across videos so a source can be promoted to "worth watching" or demoted to
 entertainment. Collections (`library/<name>/README.md`) define genre-specific treatments; read the
@@ -50,16 +50,10 @@ seven named failure modes from a real 11% first-pass error rate. The three that 
 **Before declaring a fact-check done:** ask explicitly where you were *too harsh*, not just where
 you were too generous. That question is what catches errors made in your own favour.
 
-## Incidents
+## Lessons from overturned grades
 
-**2026-08-14 — five overturned grades in one report.** A fact-check of the ex-Stratfor geopolitics
-panel graded ~47 claims; an adversarial second pass overturned 5 and refined 14. Causes were all
-shortcuts, not hard calls: grading against a search summary instead of the source (which
-manufactured an accusation that a speaker had inflated his own written figure — he hadn't),
-searching a decile when the speaker said a quintile (which marked a *correct* speaker wrong),
-grading from memory without searching, refuting with unverified counterexamples, and letting a
-speaker's "best guess" hedge substitute for checking. Produced `FACT_CHECK_PROTOCOL.md`. Lesson:
-**a second pass is a backstop, not the mechanism — if the first pass needs it to be correct, the
-first pass is broken.** Also: agent count is not rigor. In that same run one agent exhausted its
-search budget, one spawned sub-agents and stopped without collecting them, and one never resolved
-its assigned figure.
+- **A second pass is a backstop, not the mechanism.** If the first pass needs it to be correct, the
+  first pass is broken. (2026-07-29, the Stratfor panel: a second pass overturned 5 of ~47 grades; every cause was a
+  shortcut now named in `FACT_CHECK_PROTOCOL.md` F1–F5.)
+- **Agent count is not rigor.** A fan-out helps only if every agent resolves its assigned claim and
+  you collect every sub-agent's result.
