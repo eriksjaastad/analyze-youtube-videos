@@ -263,6 +263,26 @@ and still cite. If the two layers disagree, say so in the report rather than sil
 
 ---
 
+## The first pass: one research agent
+
+**Give the whole claim list to one research sub-agent at high effort, not a fan-out.** The refute
+pass below is unchanged.
+
+Measured 2026-12-10 (#9456) on the 31 claims of the 2026-12-01 Postiz report, scored against its
+published final grades. Both arms were followed by the same single refute agent:
+
+| | First pass | Total tokens | Wall time | Matched published grades | Refute changed |
+|---|---|---|---|---|---|
+| Fan-out, 3 agents | 258k | 343k | 3.6 + 2.5 min | 25 of 31 | 0 |
+| One agent, high effort | 149k | 247k | 9.1 + 2.9 min | 24 of 31 | 1 (row 29, too harsh) |
+
+Five of the misses were the same in both arms. The two rows where the arms differed (17: ❓ vs ⚠️,
+24: ✅ vs ⚠️) rested on the same evidence, labelled differently. The fan-out found no fact the single
+agent missed, and cost 39% more. Both arms beat the published report in two places: they fetched the
+Postiz homepage (published ⚪) and found Dub's 2026-10-26 repo cut (published ❓). This is one report,
+so re-measure if a later report shows the single agent missing a fact. The trade is about 2.5 times
+the wall time, so fan out only when time matters more than tokens.
+
 ## The second pass
 
 **Run it on any fact-check that will be relied on. Without it, the report is provisional (F7).**
